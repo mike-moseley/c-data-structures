@@ -233,11 +233,12 @@ cds_err_t insertToHashMap(hashmap_t *hashmap, void *key, void *value) {
 			}
 		}
 	}
-	if (hashmap->len * 10 > hashmap->cap * 7) {
+	if(hashmap->len * 10 > hashmap->cap * 7) {
 		resizeHashMap(hashmap);
 	}
 	return CDS_OK;
 }
+
 void *getFromHashMap(hashmap_t *hashmap, void *key) {
 	size_t hash;
 	hnode_t *bucket;
@@ -261,6 +262,7 @@ void *getFromHashMap(hashmap_t *hashmap, void *key) {
 	}
 	return NULL;
 }
+
 cds_err_t removeFromHashMap(hashmap_t *hashmap, void *key) {
 	size_t hash;
 	hnode_t *bucket;
@@ -295,4 +297,97 @@ cds_err_t removeFromHashMap(hashmap_t *hashmap, void *key) {
 		}
 	}
 	return CDS_ERR_NOT_FOUND;
+}
+
+cds_err_t swapIntoHashMap(hashmap_t *hashmap, void *key, void *value,
+                          void **out_old_value) {
+	size_t hash;
+	int found;
+	hnode_t *hash_node;
+	hnode_t *current_bucket;
+	void *node_key;
+	void *node_value;
+
+	if(hashmap == NULL) return CDS_ERR_NULL;
+	if(key == NULL) return CDS_ERR_NULL;
+	if(value == NULL) return CDS_ERR_NULL;
+	/* strings will be handled separately */
+	if(hashmap->value_size == 0) return CDS_ERR_INVALID;
+
+	found = 0;
+	hash = hash_function(hashmap, key);
+	hash_node = malloc(sizeof(hnode_t));
+
+	if(hash_node == NULL) return CDS_ERR_OOM;
+
+	if(hashmap->key_size == 0) {
+		node_key = malloc(strlen(key) + 1);
+	} else {
+		node_key = malloc(hashmap->key_size);
+	}
+	if(node_key == NULL) {
+		free(hash_node);
+		return CDS_ERR_OOM;
+	}
+
+	node_value = malloc(hashmap->value_size);
+	if(node_value == NULL) {
+		free(hash_node);
+		free(node_key);
+		return CDS_ERR_OOM;
+	}
+
+	if(hashmap->key_size == 0) {
+		memcpy(node_key, key, strlen(key) + 1);
+	} else {
+		memcpy(node_key, key, hashmap->key_size);
+	}
+	memcpy(node_value, value, hashmap->value_size);
+
+	hash_node->key = node_key;
+	hash_node->value = node_value;
+	hash_node->next = NULL;
+	if(hashmap->buckets[hash] == NULL) {
+		hashmap->buckets[hash] = hash_node;
+		hashmap->len++;
+	} else {
+		current_bucket = hashmap->buckets[hash];
+		while(current_bucket->next != NULL) {
+			if(keycmp(hashmap, current_bucket->key, key)) {
+				if(out_old_value != NULL) {
+					memcpy(out_old_value, current_bucket->value,
+					       hashmap->value_size);
+				}
+
+				memcpy(current_bucket->value, value, hashmap->value_size);
+				free(hash_node);
+				free(node_key);
+				free(node_value);
+				found = 1;
+				break;
+			} else {
+				current_bucket = current_bucket->next;
+			}
+		}
+		if(!found) {
+			if(keycmp(hashmap, current_bucket->key, key)) {
+				if(out_old_value != NULL) {
+					memcpy(out_old_value, current_bucket->value,
+					       hashmap->value_size);
+				}
+				memcpy(current_bucket->value, value, hashmap->value_size);
+				found = 1;
+				free(hash_node);
+				free(node_key);
+				free(node_value);
+			} else {
+				current_bucket->next = hash_node;
+				hashmap->len++;
+			}
+		}
+	}
+	if(hashmap->len * 10 > hashmap->cap * 7) {
+		resizeHashMap(hashmap);
+	}
+	return CDS_OK;
 }

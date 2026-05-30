@@ -22,5 +22,6 @@ cds_err_t freeHashMap(hashmap_t *hashmap, void(*free_data)(void *));
 cds_err_t insertToHashMap(hashmap_t *hashmap, void *key, void*value);
 void *getFromHashMap(hashmap_t *hashmap, void *key);
 cds_err_t removeFromHashMap(hashmap_t *hashmap, void *key);
+cds_err_t swapIntoHashMap(hashmap_t *hashmap, void *key, void *value, void **out_old_value);
 
 #endif
